@@ -18,7 +18,16 @@ matplotlib.rcParams["font.family"] = "serif"
 matplotlib.rcParams["font.serif"] = [
     "Times New Roman", "Times", "STIXGeneral", "DejaVu Serif"
 ]
-matplotlib.rcParams["mathtext.fontset"] = "stix"
+matplotlib.rcParams["mathtext.fontset"] = "dejavusans"
+
+# Font sizes (increase these if the boss wants them bigger still)
+TICK_FONT = 15     # axis numbers: 0 10 20 ... / 0 50 100 ...
+LABEL_FONT = 16    # axis titles
+ANNOT_FONT = 13    # Pu, 0.4Pu, 0.8Pu readings on the graph
+
+DEFAULT_X_MAX = 60   # x-axis always shows at least 0-60 mm (as required)
+
+DEFAULT_Y_MAX = 200  # y-axis shows 0-200 kN (grows only if peak load is too high)
 
 DEFAULT_X_LABEL = "Out-of-Plane Displacement (in mm)"
 DEFAULT_Y_LABEL = "Out-of-Plane Load (in kN)"
@@ -121,78 +130,101 @@ def draw_plot(ax, r, xlabel, ylabel, xmax=None, ymax=None):
 
     ax.clear()
 
-    blue_fill = "#6fa8e8"
+    # ---- colours / line styles copied from the reference image ----
+    # Shading must LOOK like #95c1ee on a white background.
+    # It is drawn semi-transparent (so the curve and the 0.4Pu label show
+    # through), so the underlying colour is solved from the target colour.
+    BLUE_TARGET = "#95c1ee"
+    BLUE_ALPHA = 0.6
+    target = np.array(matplotlib.colors.to_rgb(BLUE_TARGET))
+    blue_fill = tuple(np.clip((target - (1 - BLUE_ALPHA)) / BLUE_ALPHA, 0, 1))
     grey_fill = "#dcdcdc"
 
-    # Shaded regions (polygons, so displacement may go backwards)
-    ax.fill(
-        np.concatenate(([r["area_x"][0]], r["area_x"], [r["area_x"][-1]])),
-        np.concatenate(([0], r["area_y"], [0])),
-        color=blue_fill, alpha=0.9, linewidth=0
-    )
+    # Grey tail (underneath the curve)
     ax.fill(
         np.concatenate(([r["tail_x"][0]], r["tail_x"], [r["tail_x"][-1]])),
         np.concatenate(([0], r["tail_y"], [0])),
-        color=grey_fill, alpha=0.9, linewidth=0
+        color=grey_fill, linewidth=0, zorder=1
     )
 
-    # Curve
-    ax.plot(r["x"], r["y"], color="black", linewidth=1.8)
+    # Thick black curve
+    ax.plot(r["x"], r["y"], color="black", linewidth=2.3, zorder=2)
 
-    # Dotted vertical drop lines
+    # Blue area drawn OVER the curve with transparency (this is what gives
+    # the dark-blue edge on the curve inside the blue region, as in the
+    # reference). Polygon, so displacement may go backwards.
+    ax.fill(
+        np.concatenate(([r["area_x"][0]], r["area_x"], [r["area_x"][-1]])),
+        np.concatenate(([0], r["area_y"], [0])),
+        color=blue_fill, alpha=BLUE_ALPHA, linewidth=0, zorder=3
+    )
+
+    # Thin dotted vertical drop lines
     ax.vlines(r["peak_x"], 0, r["peak_y"], colors="red",
-              linestyles=":", linewidth=1.6)
+              linestyles=":", linewidth=1.0, zorder=4)
     ax.vlines(r["p40_x"], 0, r["p40_y"], colors="green",
-              linestyles=":", linewidth=1.6)
+              linestyles=":", linewidth=1.0, zorder=4)
     ax.vlines(r["p80_x"], 0, r["p80_y"], colors="blue",
-              linestyles=":", linewidth=1.6)
+              linestyles=":", linewidth=1.0, zorder=4)
 
     # Marker dots
     ax.plot(r["peak_x"], r["peak_y"], "o", color="red",
-            markersize=6, zorder=5)
+            markersize=7, zorder=5)
     ax.plot(r["p40_x"], r["p40_y"], "o", color="green",
-            markersize=6, zorder=5)
+            markersize=7, zorder=5)
     ax.plot(r["p80_x"], r["p80_y"], "o", color="blue",
-            markersize=6, zorder=5)
+            markersize=7, zorder=5)
 
-    arrow = dict(arrowstyle="-|>", color="black", linewidth=0.8,
-                 shrinkA=0, shrinkB=3)
+    # Short, thin, open-head arrows (like the reference)
+    def arrow(relpos):
+        return dict(arrowstyle="->", color="black", linewidth=0.8,
+                    shrinkA=0, shrinkB=4, relpos=relpos, mutation_scale=9)
 
-    # Labels (Pu, 0.4Pu, 0.8Pu)
+    # Pu : label below-right of the red dot
     ax.annotate(
         f"$P_u$: {r['peak_y']:.2f} kN at {r['peak_x']:.2f} mm",
         xy=(r["peak_x"], r["peak_y"]),
-        xytext=(22, 6), textcoords="offset points",
-        fontsize=9, ha="left", va="bottom", arrowprops=arrow
+        xytext=(17, -13), textcoords="offset points",
+        fontsize=ANNOT_FONT, ha="left", va="center", color="black",
+        arrowprops=arrow((0.0, 0.8)), zorder=6
     )
 
+    # 0.8Pu : label below-right of the blue dot
     ax.annotate(
         f"$0.8P_u$: {r['p80_y']:.2f} kN at {r['p80_x']:.2f} mm",
         xy=(r["p80_x"], r["p80_y"]),
-        xytext=(30, 8), textcoords="offset points",
-        fontsize=9, ha="left", va="bottom", arrowprops=arrow
+        xytext=(16, -13), textcoords="offset points",
+        fontsize=ANNOT_FONT, ha="left", va="center", color="black",
+        arrowprops=arrow((0.0, 0.8)), zorder=6
     )
 
+    # 0.4Pu : label above-right of the green dot,
+    # drawn BEHIND the blue shading so the part inside the blue region
+    # gets a blue tint and the part outside stays black (as in the reference)
     ax.annotate(
         f"$0.4P_u$: {r['p40_y']:.2f} kN at {r['p40_x']:.2f} mm",
         xy=(r["p40_x"], r["p40_y"]),
-        xytext=(14, -16), textcoords="offset points",
-        fontsize=9, ha="left", va="top", color="#1f4e9c",
-        arrowprops=dict(arrowstyle="-|>", color="black", linewidth=0.8,
-                        shrinkA=0, shrinkB=3)
+        xytext=(16, 12), textcoords="offset points",
+        fontsize=ANNOT_FONT, ha="left", va="center", color="black",
+        arrowprops=arrow((0.0, 0.2)), zorder=2.5
     )
 
     # Axes
-    ax.set_xlabel(xlabel, fontsize=11)
-    ax.set_ylabel(ylabel, fontsize=11)
+    ax.set_xlabel(xlabel, fontsize=LABEL_FONT)
+    ax.set_ylabel(ylabel, fontsize=LABEL_FONT)
 
-    x_top = xmax if xmax else nice_limit(np.max(r["x"]) * 1.02, 10)
-    y_top = ymax if ymax else nice_limit(r["peak_y"] * 1.15, 25)
+    x_top = xmax if xmax else max(DEFAULT_X_MAX, nice_limit(np.max(r["x"]) * 1.02, 10))
+    if ymax:
+        y_top = ymax
+    elif r["peak_y"] * 1.12 <= DEFAULT_Y_MAX:
+        y_top = DEFAULT_Y_MAX
+    else:
+        y_top = nice_limit(r["peak_y"] * 1.2, 25)
 
     ax.set_xlim(0, x_top)
     ax.set_ylim(0, y_top)
 
-    ax.tick_params(direction="out", labelsize=10)
+    ax.tick_params(direction="out", labelsize=TICK_FONT, length=5)
 
 
 # ============================================================
@@ -404,7 +436,7 @@ def export_graph():
         # Separate figure with report-style proportions (not the
         # small on-screen size), so the exported image looks right.
 
-        export_fig = Figure(figsize=(7, 5.2))
+        export_fig = Figure(figsize=(8, 6))
         export_ax = export_fig.add_subplot(111)
 
         draw_plot(
@@ -550,12 +582,12 @@ ttk.Label(settings_frame, text="Y-axis label:").grid(
 ttk.Entry(settings_frame, textvariable=ylabel_var, width=32).grid(
     row=0, column=3, padx=10)
 
-ttk.Label(settings_frame, text="X max (blank = auto):").grid(
+ttk.Label(settings_frame, text="X max (blank = 60):").grid(
     row=1, column=0, padx=10, pady=6)
 ttk.Entry(settings_frame, textvariable=xmax_var, width=10).grid(
     row=1, column=1, padx=10, sticky="w")
 
-ttk.Label(settings_frame, text="Y max (blank = auto):").grid(
+ttk.Label(settings_frame, text="Y max (blank = 200):").grid(
     row=1, column=2, padx=10)
 ttk.Entry(settings_frame, textvariable=ymax_var, width=10).grid(
     row=1, column=3, padx=10, sticky="w")
@@ -634,8 +666,8 @@ button_frame.pack(side="bottom", fill="x", padx=20, pady=10)
 ttk.Button(button_frame, text="Calculate Area",
            command=calculate_area).pack(side="left", padx=8)
 
-ttk.Button(button_frame, text="Export Graph as PNG",
-           command=export_graph).pack(side="left", padx=8)
+# ttk.Button(button_frame, text="Export Graph as PNG",
+#            command=export_graph).pack(side="left", padx=8)
 
 ttk.Button(button_frame, text="Export Results to Excel",
            command=export_excel).pack(side="left", padx=8)
