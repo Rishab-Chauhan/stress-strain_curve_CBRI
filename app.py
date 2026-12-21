@@ -666,11 +666,11 @@ button_frame.pack(side="bottom", fill="x", padx=20, pady=10)
 ttk.Button(button_frame, text="Calculate Area",
            command=calculate_area).pack(side="left", padx=8)
 
-# ttk.Button(button_frame, text="Export Graph as PNG",
-#            command=export_graph).pack(side="left", padx=8)
+ttk.Button(button_frame, text="Export Graph as PNG",
+           command=export_graph).pack(side="left", padx=8)
 
-ttk.Button(button_frame, text="Export Results to Excel",
-           command=export_excel).pack(side="left", padx=8)
+# ttk.Button(button_frame, text="Export Results to Excel",
+#            command=export_excel).pack(side="left", padx=8)
 
 
 # Graph
